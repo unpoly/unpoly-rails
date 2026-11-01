@@ -7,7 +7,7 @@ Gem::Specification.new do |spec|
   spec.version       = Unpoly::Rails::VERSION
   spec.authors       = ["Henning Koch"]
   spec.email         = ["henning.koch@makandra.de"]
-  spec.description   = 'Rails bindings for Unpoly, the unobtrusive JavaScript framework'
+  spec.description   = 'Rails bindings for Unpoly. Unpoly lets you build a complete frontend in HTML.'
   spec.summary       = spec.description
   spec.homepage      = "https://unpoly.com"
   spec.license       = "MIT"

@@ -1,7 +1,7 @@
 unpoly-rails: Ruby on Rails bindings for Unpoly
 ===============================================
 
-[Unpoly](https://unpoly.com) is the missing application layer for HTML. It expands what links, forms and server-rendered pages can do, while your application stays on the server.
+[Unpoly](https://unpoly.com) lets you build a complete frontend in HTML. It expands what links, forms and server-rendered pages can do, while your application stays on the server.
 
 The `unpoly-rails` gem helps you integrate Unpoly with [Ruby on Rails](https://rubyonrails.org/) applications.
 
