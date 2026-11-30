@@ -5,6 +5,11 @@ Changes to the unpoly-rails gem. For changes to Unpoly itself, see https://unpol
 Each release also bundles Unpoly's frontend files for the asset pipeline. If your app installs Unpoly from npm, only the server-side changes matter to you, and any recent gem version will do.
 
 
+## Unreleased
+
+- Params like `_up_target` and request headers like `X-Up-Mode` are now ignored when their value contains a line break. The gem only logs an error, then treats the value as absent. Non-string values in these params, like nested params, are ignored the same way. If the app sets a value with a line break, e.g. with `up.target=` or `up.cache.expire`, the request fails with an `ArgumentError`. See [GHSA-xpmw-v4gm-6634](https://github.com/unpoly/unpoly-rails/security/advisories/GHSA-xpmw-v4gm-6634).
+
+
 ## 3.15.0
 
 - Bundles Unpoly 3.15.0 for the asset pipeline.
@@ -227,6 +232,12 @@ Each release also bundles Unpoly's frontend files for the asset pipeline. If you
 - When redirecting, only headers set by the server (like events, context changes, cache commands or a changed target) are preserved as `_up_*` params. Request headers set by Unpoly are re-sent by the browser.
 - Includes the fixes from 2.7.1.1 to 2.7.2.2.
 - Bundles Unpoly 3.0.0 for the asset pipeline.
+
+
+## 2.7.2.3
+
+- Params like `_up_clear_cache` and request headers like `X-Up-Mode` are now ignored when their value contains a line break. The gem only logs an error, then treats the value as absent. Non-string values in these params, like nested params, are ignored the same way. If the app sets a value with a line break, e.g. with `up.target=` or `up.cache.clear`, the request fails with an `ArgumentError`. See [GHSA-xpmw-v4gm-6634](https://github.com/unpoly/unpoly-rails/security/advisories/GHSA-xpmw-v4gm-6634).
+- `up.title=` replaces line breaks in the title with spaces.
 
 
 ## 2.7.2.2
