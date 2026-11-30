@@ -1,8 +1,11 @@
 describe Unpoly::Rails::Controller, type: :request do
 
-  def controller_eval(headers: {}, &expression)
+  let(:line_break_error) { 'unpoly-rails: Ignoring line break in X-Up header or _up param' }
+  let(:non_string_error) { 'unpoly-rails: Ignoring non-string value in _up param' }
+
+  def controller_eval(headers: {}, params: {}, &expression)
     BindingTestController.next_eval_proc = expression
-    get '/binding_test/eval', params: {}, headers: headers
+    get '/binding_test/eval', params: params, headers: headers
     if (error = controller.eval_error)
       raise error
     else
@@ -63,7 +66,7 @@ describe Unpoly::Rails::Controller, type: :request do
     end
   end
 
-  shared_examples_for 'string field' do |reader:, header:|
+  shared_examples_for 'single-line string field' do |reader:, header:, param:|
     it "returns the value of the #{header} request header" do
       result = controller_eval(headers: { header => 'header value' }, &reader)
       expect(result).to eq('header value')
@@ -72,6 +75,74 @@ describe Unpoly::Rails::Controller, type: :request do
     it "returns nil if no #{header} request header is set" do
       result = controller_eval(&reader)
       expect(result).to be_nil
+    end
+
+    it "returns the value of a #{param} param" do
+      result = controller_eval(params: { param => 'param value' }, &reader)
+      expect(result).to eq('param value')
+    end
+
+    it "returns nil and logs an error if the #{header} request header contains a line break" do
+      allow(Rails.logger).to receive(:error).and_call_original
+      result = controller_eval(headers: { header => "header\nvalue" }, &reader)
+      expect(result).to be_nil
+      expect(Rails.logger).to have_received(:error).with(line_break_error).at_least(:once)
+    end
+
+    it "returns nil and logs an error if the #{header} request header contains a line break and invalid UTF-8" do
+      allow(Rails.logger).to receive(:error).and_call_original
+      result = controller_eval(headers: { header => "header\xFF\nvalue".dup.force_encoding('UTF-8') }, &reader)
+      expect(result).to be_nil
+      expect(Rails.logger).to have_received(:error).with(line_break_error).at_least(:once)
+    end
+
+    it "returns nil and logs an error if a #{param} param contains a CR" do
+      allow(Rails.logger).to receive(:error).and_call_original
+      result = controller_eval(params: { param => "param\rvalue" }, &reader)
+      expect(result).to be_nil
+      expect(Rails.logger).to have_received(:error).with(line_break_error).at_least(:once)
+    end
+
+    it "returns nil and logs an error if a #{param} param contains an LF" do
+      allow(Rails.logger).to receive(:error).and_call_original
+      result = controller_eval(params: { param => "param\nvalue" }, &reader)
+      expect(result).to be_nil
+      expect(Rails.logger).to have_received(:error).with(line_break_error).at_least(:once)
+    end
+
+    it "returns nil and logs an error if a #{param} param has a nested value" do
+      allow(Rails.logger).to receive(:error).and_call_original
+      result = controller_eval(params: { param => ['param value'] }, &reader)
+      expect(result).to be_nil
+      expect(Rails.logger).to have_received(:error).with(non_string_error).at_least(:once)
+    end
+  end
+
+  shared_examples_for 'echoed _up param' do |param:, header:, value:|
+    it "echoes a #{param} param in an #{header} response header" do
+      get '/binding_test/text', params: { param => value }
+      expect(response.headers[header]).to eq(value)
+    end
+
+    it "ignores a #{param} param with a CR in the query string and logs an error" do
+      allow(Rails.logger).to receive(:error).and_call_original
+      get '/binding_test/text', params: { param => "#{value}\r#{value}" }
+      expect(response.headers[header]).to be_nil
+      expect(Rails.logger).to have_received(:error).with(line_break_error).at_least(:once)
+    end
+
+    it "ignores a #{param} param with an LF in the request body and logs an error" do
+      allow(Rails.logger).to receive(:error).and_call_original
+      put '/binding_test/text', params: { param => "#{value}\n#{value}" }
+      expect(response.headers[header]).to be_nil
+      expect(Rails.logger).to have_received(:error).with(line_break_error).at_least(:once)
+    end
+
+    it "ignores a nested #{param} param and logs an error" do
+      allow(Rails.logger).to receive(:error).and_call_original
+      get '/binding_test/text', params: { param => [value] }
+      expect(response.headers[header]).to be_nil
+      expect(Rails.logger).to have_received(:error).with(non_string_error).at_least(:once)
     end
   end
 
@@ -148,17 +219,24 @@ describe Unpoly::Rails::Controller, type: :request do
 
   describe 'up.version' do
 
-    it_behaves_like 'string field',
+    it_behaves_like 'single-line string field',
       header: 'X-Up-Version',
+      param: '_up_version',
       reader: -> { up.version }
 
   end
 
   describe 'up.target' do
 
-    it_behaves_like 'string field',
+    it_behaves_like 'single-line string field',
       header: 'X-Up-Target',
+      param: '_up_target',
       reader: -> { up.target }
+
+    it_behaves_like 'echoed _up param',
+      param: '_up_target',
+      header: 'X-Up-Target',
+      value: '.foo'
 
   end
 
@@ -203,6 +281,23 @@ describe Unpoly::Rails::Controller, type: :request do
       end
 
       expect(result).to eq('.server')
+    end
+
+    it 'raises an ArgumentError when writing the response if the given target contains a line break' do
+      expect do
+        controller_eval do
+          up.target = ".foo\n.bar"
+        end
+      end.to raise_error(ArgumentError, /X-Up-Target must not contain a line break/)
+    end
+
+    it 'raises an ArgumentError when redirecting if the given target contains a line break' do
+      expect do
+        controller_eval(headers: { 'X-Up-Version' => '3.0.0' }) do
+          up.target = ".foo\n.bar"
+          redirect_to '/binding_test/text'
+        end
+      end.to raise_error(ArgumentError, /X-Up-Target must not contain a line break/)
     end
 
   end
@@ -250,8 +345,9 @@ describe Unpoly::Rails::Controller, type: :request do
 
   describe 'up.fail_target' do
 
-    it_behaves_like 'string field',
+    it_behaves_like 'single-line string field',
       header: 'X-Up-Fail-Target',
+      param: '_up_fail_target',
       reader: -> { up.fail_target }
 
   end
@@ -532,17 +628,28 @@ describe Unpoly::Rails::Controller, type: :request do
 
   describe 'up.mode' do
 
-    it_behaves_like 'string field',
+    it_behaves_like 'single-line string field',
       header: 'X-Up-Mode',
+      param: '_up_mode',
       reader: -> { up.mode }
 
   end
 
   describe 'up.fail_mode' do
 
-    it_behaves_like 'string field',
+    it_behaves_like 'single-line string field',
       header: 'X-Up-Fail-Mode',
+      param: '_up_fail_mode',
       reader: -> { up.fail_mode }
+
+  end
+
+  describe 'up.origin_mode' do
+
+    it_behaves_like 'single-line string field',
+      header: 'X-Up-Origin-Mode',
+      param: '_up_origin_mode',
+      reader: -> { up.origin_mode }
 
   end
 
@@ -611,6 +718,12 @@ describe Unpoly::Rails::Controller, type: :request do
       end
 
       expect(response.headers['X-Up-Context']).to match_json(foo: { bar: 'barValue', baz: 'bazValue' })
+    end
+
+    it 'escapes a line break in an _up_context_changes param for X-Up-Context' do
+      get '/binding_test/text', params: { _up_context_changes: { foo: "bar\r\nbaz" }.to_json }
+      expect(response.headers['X-Up-Context']).not_to match(/[\r\n]/)
+      expect(response.headers['X-Up-Context']).to match_json(foo: "bar\r\nbaz")
     end
 
   end
@@ -735,6 +848,11 @@ describe Unpoly::Rails::Controller, type: :request do
 
   describe 'up.cache.expire' do
 
+    it_behaves_like 'echoed _up param',
+      param: '_up_expire_cache',
+      header: 'X-Up-Expire-Cache',
+      value: '/foo/*'
+
     it 'sets an `X-Up-Expire-Cache: *` header' do
       controller_eval do
         up.cache.expire
@@ -749,6 +867,23 @@ describe Unpoly::Rails::Controller, type: :request do
       end
 
       expect(response.headers['X-Up-Expire-Cache']).to eq('/foo/*')
+    end
+
+    it 'raises an ArgumentError when writing the response if the given URL pattern contains a line break' do
+      expect do
+        controller_eval do
+          up.cache.expire("/foo\r/bar")
+        end
+      end.to raise_error(ArgumentError, /X-Up-Expire-Cache must not contain a line break/)
+    end
+
+    it 'raises an ArgumentError when redirecting if the given URL pattern contains a line break' do
+      expect do
+        controller_eval(headers: { 'X-Up-Version' => '3.0.0' }) do
+          up.cache.expire("/foo\r/bar")
+          redirect_to '/binding_test/text'
+        end
+      end.to raise_error(ArgumentError, /X-Up-Expire-Cache must not contain a line break/)
     end
 
     it 'sets no useless `X-Up-Expire-Cache: false` header' do
@@ -779,6 +914,11 @@ describe Unpoly::Rails::Controller, type: :request do
 
   describe 'up.cache.evict' do
 
+    it_behaves_like 'echoed _up param',
+      param: '_up_evict_cache',
+      header: 'X-Up-Evict-Cache',
+      value: '/foo/*'
+
     it 'sets an `X-Up-Evict-Cache: *` header' do
       controller_eval do
         up.cache.evict
@@ -793,6 +933,14 @@ describe Unpoly::Rails::Controller, type: :request do
       end
 
       expect(response.headers['X-Up-Evict-Cache']).to eq('/foo/*')
+    end
+
+    it 'raises an ArgumentError when writing the response if the given URL pattern contains a line break' do
+      expect do
+        controller_eval do
+          up.cache.evict("/foo\r/bar")
+        end
+      end.to raise_error(ArgumentError, /X-Up-Evict-Cache must not contain a line break/)
     end
 
     it 'sets no useless `X-Up-Evict-Cache: false` header' do
@@ -913,6 +1061,12 @@ describe Unpoly::Rails::Controller, type: :request do
       controller_eval { }
 
       expect(response.headers['X-Up-Events']).to be_nil
+    end
+
+    it 'escapes a line break in an _up_events param for X-Up-Events' do
+      get '/binding_test/text', params: { _up_events: [{ type: "foo\r\nbar" }].to_json }
+      expect(response.headers['X-Up-Events']).not_to match(/[\r\n]/)
+      expect(response.headers['X-Up-Events']).to match_json([{ type: "foo\r\nbar" }])
     end
 
   end

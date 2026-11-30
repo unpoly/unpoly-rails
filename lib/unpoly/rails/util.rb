@@ -44,6 +44,11 @@ module Unpoly
           unicode_string.gsub(/[[:^ascii:]]/) { |char| "\\u" + char.ord.to_s(16).rjust(4, "0") }
         end
 
+        # We don't use a regular expression, which would raise for a string with invalid UTF-8.
+        def contains_line_break?(string)
+          string.include?("\r") || string.include?("\n")
+        end
+
         # Percent-encodes all characters that are not allowed in a URL's #hash (RFC 3986).
         # Existing escape sequences like %20 are kept.
         def escape_url_fragment(fragment)
