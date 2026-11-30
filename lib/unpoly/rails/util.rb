@@ -10,25 +10,55 @@ module Unpoly
 
       class << self
 
-        def guard_json_decode(raw, &default)
-          if raw.present?
-            if raw.is_a?(String)
-              begin
-                ActiveSupport::JSON.decode(raw)
-              rescue ActiveSupport::JSON.parse_error
-                # We would love to crash here, as it might indicate a bug in the frontend code.
-                # Unfortunately security scanners may be spamming malformed JSON in X-Up headers,
-                # DOSing us with error notifications.
-                ::Rails.logger.error('unpoly-rails: Ignoring malformed JSON in X-Up header')
-                default&.call
-              end
-            else
-              # Security spammers may pass nested param values in params like _up_context_changes.
-              ::Rails.logger.error('unpoly-rails: Ignoring nested value in _up param')
-              default&.call
-            end
+        # Returns the given value from an X-Up header or _up param if it is a string (or nil).
+        # Otherwise logs an error and returns nil, so bots don't flood the app's error notifications.
+        def guard_string(raw)
+          if raw.nil? || raw.is_a?(::String)
+            raw
           else
-            default&.call
+            # Bots may pass nested param values in params like _up_target.
+            # A JSON body may also contain numbers or booleans.
+            ::Rails.logger.error('unpoly-rails: Ignoring non-string value in _up param')
+            nil
+          end
+        end
+
+        # Returns the given value from an X-Up header or _up param if it is a string (or nil) without line breaks.
+        # Otherwise logs an error and returns nil, so bots don't flood the app's error notifications.
+        def guard_single_line_string(raw)
+          string = guard_string(raw)
+
+          if string && contains_line_break?(string)
+            # Bots may send line breaks in X-Up headers or _up params.
+            ::Rails.logger.error('unpoly-rails: Ignoring line break in X-Up header or _up param')
+            nil
+          else
+            string
+          end
+        end
+
+        # Decodes JSON from an X-Up header or _up param, expecting a value of the given class.
+        # Returns nil if the value is absent or malformed.
+        def guard_json_decode(raw, expected_class)
+          string = guard_string(raw)
+          return if string.blank?
+
+          begin
+            result = ActiveSupport::JSON.decode(string)
+          rescue ActiveSupport::JSON.parse_error
+            # We would love to crash here, as it might indicate a bug in the frontend code.
+            # Unfortunately security scanners may be spamming malformed JSON in X-Up headers,
+            # DOSing us with error notifications.
+            ::Rails.logger.error('unpoly-rails: Ignoring malformed JSON in X-Up header or _up param')
+            return
+          end
+
+          if result.is_a?(expected_class)
+            result
+          else
+            # A client might have sent valid JSON of another type, e.g. a string or number.
+            ::Rails.logger.error('unpoly-rails: Ignoring unexpected JSON value in X-Up header or _up param')
+            nil
           end
         end
 

@@ -23,10 +23,10 @@ module Unpoly
       field Field::SingleLineString.new(:mode)
       field Field::SingleLineString.new(:fail_mode)
       field Field::SingleLineString.new(:origin_mode)
-      field Field::Hash.new(:context, default: -> { {} }), method: :input_context
-      field Field::Hash.new(:fail_context, default: -> { {} }), method: :input_fail_context
-      field Field::Hash.new(:context_changes, default: -> { {} }), response_header_name: 'X-Up-Context'
-      field Field::Array.new(:events, default: -> { [] })
+      field Field::Hash.new(:context), method: :input_context
+      field Field::Hash.new(:fail_context), method: :input_fail_context
+      field Field::Hash.new(:context_changes), response_header_name: 'X-Up-Context'
+      field Field::Array.new(:events)
       field Field::SingleLineString.new(:expire_cache)
       field Field::SingleLineString.new(:evict_cache)
       field Field::Time.new(:reload_from_time)

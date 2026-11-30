@@ -54,7 +54,7 @@ describe Unpoly::Rails::Controller, type: :request do
     end
   end
 
-  shared_examples_for 'time field' do |reader:, header:|
+  shared_examples_for 'time field' do |reader:, header:, param:|
     it "returns the value of the #{header} request header, parsed from epoch seconds to a Time object" do
       result = controller_eval(headers: { header => '1608714891' }, &reader)
       expect(result).to eq(Time.at(1608714891))
@@ -63,6 +63,13 @@ describe Unpoly::Rails::Controller, type: :request do
     it "returns nil if no #{header} request header is set" do
       result = controller_eval(&reader)
       expect(result).to be_nil
+    end
+
+    it "returns nil and logs an error if a #{param} param has a nested value" do
+      allow(Rails.logger).to receive(:error).and_call_original
+      result = controller_eval(params: { param => { 'foo' => '1608714891' } }, &reader)
+      expect(result).to be_nil
+      expect(Rails.logger).to have_received(:error).with(non_string_error).at_least(:once)
     end
   end
 
@@ -146,7 +153,7 @@ describe Unpoly::Rails::Controller, type: :request do
     end
   end
 
-  shared_examples_for 'separated values field' do |reader:, header:|
+  shared_examples_for 'separated values field' do |reader:, header:, param:|
     it "returns a space-separated list of values from the #{header} request header" do
       result = controller_eval(headers: { header => 'foo bar' }, &reader)
       expect(result).to eq ['foo', 'bar']
@@ -155,6 +162,13 @@ describe Unpoly::Rails::Controller, type: :request do
     it "returns nil if no #{header} request header is set" do
       result = controller_eval(&reader)
       expect(result).to be_nil
+    end
+
+    it "returns nil and logs an error if a #{param} param has a nested value" do
+      allow(Rails.logger).to receive(:error).and_call_original
+      result = controller_eval(params: { param => { 'foo' => 'bar' } }, &reader)
+      expect(result).to be_nil
+      expect(Rails.logger).to have_received(:error).with(non_string_error).at_least(:once)
     end
   end
 
@@ -566,6 +580,7 @@ describe Unpoly::Rails::Controller, type: :request do
 
     it_behaves_like 'separated values field',
       header: 'X-Up-Validate',
+      param: '_up_validate_names',
       reader: -> { up.validate_names }
 
   end
@@ -1069,6 +1084,16 @@ describe Unpoly::Rails::Controller, type: :request do
       expect(response.headers['X-Up-Events']).to match_json([{ type: "foo\r\nbar" }])
     end
 
+    it 'ignores an _up_events param that is valid JSON, but not an array, and logs an error' do
+      allow(Rails.logger).to receive(:error).and_call_original
+      controller_eval(params: { _up_events: { type: 'foo' }.to_json }) do
+        up.emit('my:event')
+      end
+
+      expect(response.headers['X-Up-Events']).to match_json([{ type: 'my:event' }])
+      expect(Rails.logger).to have_received(:error).with('unpoly-rails: Ignoring unexpected JSON value in X-Up header or _up param')
+    end
+
   end
 
   describe 'up.layer.emit' do
@@ -1395,6 +1420,7 @@ describe Unpoly::Rails::Controller, type: :request do
 
     include_examples 'time field',
       header: 'X-Up-Reload-From-Time',
+      param: '_up_reload_from_time',
       reader: -> { up.reload_from_time(deprecation: false) }
 
     it 'falls back to a Time parsed from a If-Modified-Since header' do

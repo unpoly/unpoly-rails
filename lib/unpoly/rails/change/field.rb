@@ -38,21 +38,7 @@ module Unpoly
         class SingleLineString < Field
 
           def parse(raw)
-            if raw.nil?
-              nil
-            elsif !raw.is_a?(::String)
-              # Bots may pass nested param values in params like _up_target.
-              # A JSON body may also contain numbers or booleans.
-              ::Rails.logger.error('unpoly-rails: Ignoring non-string value in _up param')
-              nil
-            elsif Util.contains_line_break?(raw)
-              # Bots may send line breaks in X-Up headers or _up params.
-              # We log instead of raising so they don't flood the app's error notifications.
-              ::Rails.logger.error('unpoly-rails: Ignoring line break in X-Up header or _up param')
-              nil
-            else
-              raw
-            end
+            Util.guard_single_line_string(raw)
           end
 
           def stringify(value)
@@ -82,8 +68,8 @@ module Unpoly
           end
 
           def parse(raw)
-            if raw
-              raw.split(@separator)
+            if (string = Util.guard_string(raw))
+              string.split(@separator)
             else
               @default&.call
             end
@@ -102,8 +88,10 @@ module Unpoly
         class Time < Field
 
           def parse(raw)
-            if raw.present?
-              ::Time.at(raw.to_i)
+            string = Util.guard_string(raw)
+
+            if string.present?
+              ::Time.at(string.to_i)
             end
           end
 
@@ -119,25 +107,8 @@ module Unpoly
         # A hash of values, serialized as JSON.
         class Hash < Field
 
-          def initialize(name, default: nil)
-            super(name)
-            @default = default
-          end
-
           def parse(raw)
-            result = Util.guard_json_decode(raw, &@default)
-
-            # A client might have sent valid JSON but not a JSON object.
-            # E.g. an array, number or string.
-            unless result.is_a?(::Hash)
-              if raw.present?
-                ::Rails.logger.error('unpoly-rails: Unexpected JSON value in X-Up header')
-              end
-
-              result = {}
-            end
-
-            ActiveSupport::HashWithIndifferentAccess.new(result)
+            ActiveSupport::HashWithIndifferentAccess.new(Util.guard_json_decode(raw, ::Hash) || {})
           end
 
           def stringify(value)
@@ -152,13 +123,8 @@ module Unpoly
         # An array of values, serialized as JSON.
         class Array < Field
 
-          def initialize(name, default: nil)
-            super(name)
-            @default = default
-          end
-
           def parse(raw)
-            Util.guard_json_decode(raw, &@default)
+            Util.guard_json_decode(raw, ::Array) || []
           end
 
           def stringify(value)
