@@ -317,7 +317,14 @@ module Unpoly
         return original_url if original_url.index(Field::PARAM_PREFIX, query_presence_index).nil?
 
         # Parse the URL to extract the ?query part below.
-        uri = URI.parse(original_url)
+        begin
+          uri = URI.parse(original_url)
+        rescue URI::InvalidURIError
+          # Some servers pass unescaped characters like non-ASCII bytes, which URI.parse rejects.
+          # Bots may send these. Since we run on every request, we log instead of raising.
+          ::Rails.logger.error('unpoly-rails: Not removing _up params from a malformed request URL')
+          return original_url
+        end
 
         # Split at &
         query_parts = uri.query.split('&')
@@ -408,7 +415,13 @@ module Unpoly
 
       def if_modified_since
         if (header = request.headers['If-Modified-Since'])
-          Time.httpdate(header)
+          begin
+            Time.httpdate(header)
+          rescue ArgumentError
+            # Bots may send a malformed date.
+            ::Rails.logger.error('unpoly-rails: Ignoring malformed If-Modified-Since header')
+            nil
+          end
         end
       end
 

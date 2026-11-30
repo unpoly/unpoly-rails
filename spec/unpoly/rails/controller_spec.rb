@@ -1431,6 +1431,16 @@ describe Unpoly::Rails::Controller, type: :request do
       expect(result).to eq(Time.parse('2015-10-21 07:28:00 GMT'))
     end
 
+    it 'returns nil and logs an error if the If-Modified-Since header is not an HTTP date' do
+      allow(Rails.logger).to receive(:error).and_call_original
+      result = controller_eval(headers: { 'If-Modified-Since': 'garbage' }) do
+        up.reload_from_time(deprecation: false)
+      end
+
+      expect(result).to be_nil
+      expect(Rails.logger).to have_received(:error).with('unpoly-rails: Ignoring malformed If-Modified-Since header')
+    end
+
   end
 
   describe 'up.reload?' do
@@ -1645,6 +1655,14 @@ describe Unpoly::Rails::Controller, type: :request do
       it 'does not mangle array params (BUGFIX)' do
         get '/binding_test/text?_up_1=x&foo%5B%5D=bar&foo%5B%5D=qux&_up_location=up_location'
         expect(response.headers['X-Up-Location']).to end_with('/binding_test/text?foo%5B%5D=bar&foo%5B%5D=qux')
+      end
+
+      it 'does not set X-Up-Location and logs an error if the query contains unescaped non-ASCII characters, which some servers allow' do
+        allow(Rails.logger).to receive(:error).and_call_original
+        get '/binding_test/text', env: { 'QUERY_STRING' => "_up_1=x&foo=\xC3\xBC".b }
+        expect(response).to be_ok
+        expect(response.headers['X-Up-Location']).to be_nil
+        expect(Rails.logger).to have_received(:error).with('unpoly-rails: Not removing _up params from a malformed request URL')
       end
 
     end
