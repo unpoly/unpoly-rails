@@ -14,17 +14,17 @@ module Unpoly
       end
 
       # Generate helpers to get, set and cast fields in request and response headers.
-      field :version, Field::String
-      field :target, Field::String
-      field :fail_target, Field::String
-      field :validate, Field::String
-      field :mode, Field::String
-      field :fail_mode, Field::String
+      field :version, Field::SingleLineString
+      field :target, Field::SingleLineString
+      field :fail_target, Field::SingleLineString
+      field :validate, Field::SingleLineString
+      field :mode, Field::SingleLineString
+      field :fail_mode, Field::SingleLineString
       field :context, Field::Hash, method: :input_context
       field :fail_context, Field::Hash, method: :input_fail_context
       field :context_changes, Field::Hash, response_header_name: 'X-Up-Context'
       field :events, Field::Array
-      field :clear_cache, Field::String
+      field :clear_cache, Field::SingleLineString
       field :reload_from_time, Field::Time
 
       ##
@@ -231,6 +231,14 @@ module Unpoly
       def title=(new_title)
         # We don't make this a field since it belongs to *this* response
         # and should not survive a redirect.
+
+        if new_title.is_a?(String)
+          # Response headers cannot contain line breaks. The title may come from user content,
+          # and browsers collapse whitespace in a title anyway.
+          # We use string patterns, since a regular expression would raise for invalid UTF-8.
+          new_title = new_title.gsub("\r", ' ').gsub("\n", ' ')
+        end
+
         response.headers['X-Up-Title'] = new_title
       end
 

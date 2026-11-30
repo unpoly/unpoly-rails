@@ -19,6 +19,11 @@ module Unpoly
           unicode_string.gsub(/[[:^ascii:]]/) { |char| "\\u" + char.ord.to_s(16).rjust(4, "0") }
         end
 
+        # We don't use a regular expression, which would raise for a string with invalid UTF-8.
+        def contains_line_break?(string)
+          string.include?("\r") || string.include?("\n")
+        end
+
       end
     end
   end

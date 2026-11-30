@@ -31,14 +31,40 @@ module Unpoly
           raise NotImplementedError
         end
 
-        class String < Field
+        ##
+        # A string value without line breaks, serialized as itself.
+        #
+        # Some of these values are sent in response headers, which cannot contain line breaks.
+        class SingleLineString < Field
 
           def parse(raw)
-            raw
+            if raw.nil?
+              nil
+            elsif !raw.is_a?(::String)
+              # Bots may pass nested param values in params like _up_target.
+              # A JSON body may also contain numbers or booleans.
+              ::Rails.logger.error('unpoly-rails: Ignoring non-string value in _up param')
+              nil
+            elsif Util.contains_line_break?(raw)
+              # Bots may send line breaks in X-Up headers or _up params.
+              # We log instead of raising so they don't flood the app's error notifications.
+              ::Rails.logger.error('unpoly-rails: Ignoring line break in X-Up header or _up param')
+              nil
+            else
+              raw
+            end
           end
 
           def stringify(value)
-            value.to_s
+            string = value.to_s
+
+            if Util.contains_line_break?(string)
+              # #parse already drops values from the request, so this only raises
+              # for a value set by the app, like up.target= or up.cache.clear.
+              raise ArgumentError, "#{header_name} must not contain a line break: #{value.inspect}"
+            end
+
+            string
           end
 
         end
