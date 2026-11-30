@@ -5,6 +5,13 @@ Changes to the unpoly-rails gem. For changes to Unpoly itself, see https://unpol
 Each release also bundles Unpoly's frontend files for the asset pipeline. If your app installs Unpoly from npm, only the server-side changes matter to you, and any recent gem version will do.
 
 
+## Unreleased
+
+- Malformed values in `_up_*` params and `X-Up-*` request headers no longer raise an error, e.g. nested values in `_up_validate_names` or `_up_reload_from_time`, or an `_up_events` param that is not a JSON array. They are logged as an error and ignored. Security scanners often send such values.
+- Fix a request failing when its URL contains both an `_up_*` param and unescaped non-ASCII characters. The gem now logs an error.
+- `up.reload_from_time` and `up.reload?` no longer raise an error for a malformed `If-Modified-Since` header. The header is logged as an error and ignored.
+
+
 ## 3.15.0.1
 
 - Params like `_up_target` and request headers like `X-Up-Mode` are now ignored when their value contains a line break. The gem only logs an error, then treats the value as absent. Non-string values in these params, like nested params, are ignored the same way. If the app sets a value with a line break, e.g. with `up.target=` or `up.cache.expire`, the request fails with an `ArgumentError`. See [GHSA-xpmw-v4gm-6634](https://github.com/unpoly/unpoly-rails/security/advisories/GHSA-xpmw-v4gm-6634).
