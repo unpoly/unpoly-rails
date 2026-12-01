@@ -46,6 +46,19 @@ describe Unpoly::Rails::Change do
       controller.request.original_url = "https://example.com/some_sign_up_path?_up_target=some-target&param1=1&param2=2"
       expect(subject.request_url_without_up_params).to eq("/some_sign_up_path?param1=1&param2=2")
     end
+
+    it "collapses multiple leading slashes, so the path is not read as a URL on another host" do
+      controller.request.original_url = "https://example.com//other.example/x?_up_target=the-target"
+      expect(subject.request_url_without_up_params).to eq("/other.example/x")
+
+      controller.request.original_url = "https://example.com///other.example/x?_up_target=the-target&param1=1"
+      expect(subject.request_url_without_up_params).to eq("/other.example/x?param1=1")
+    end
+
+    it "keeps multiple slashes after the start of the path" do
+      controller.request.original_url = "https://example.com/some//path?_up_target=the-target"
+      expect(subject.request_url_without_up_params).to eq("/some//path")
+    end
   end
 
   describe '#test_target' do

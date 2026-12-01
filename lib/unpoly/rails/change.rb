@@ -333,10 +333,13 @@ module Unpoly
         # want them to appear in a history URL.
         non_up_query_parts = query_parts.reject { |query_part| query_part.start_with?(Field::PARAM_PREFIX) }
 
+        # A path like //other.host/path would be read as a URL on another host.
+        path = uri.path.sub(%r{\A/+}, '/')
+
         if non_up_query_parts.empty?
-          uri.path
+          path
         else
-          "#{uri.path}?#{non_up_query_parts.join('&')}"
+          "#{path}?#{non_up_query_parts.join('&')}"
         end
       end
 

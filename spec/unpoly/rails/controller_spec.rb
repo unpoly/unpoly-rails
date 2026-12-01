@@ -1657,6 +1657,16 @@ describe Unpoly::Rails::Controller, type: :request do
         expect(response.headers['X-Up-Location']).to end_with('/binding_test/text?foo%5B%5D=bar&foo%5B%5D=qux')
       end
 
+      it 'starts the location with a single slash when the request path starts with multiple slashes' do
+        get '//binding_test/text?_up_1=x&foo=bar'
+        expect(response.headers['X-Up-Location']).to eq('/binding_test/text?foo=bar')
+      end
+
+      it 'keeps a path that starts with a single slash' do
+        get '/binding_test/text?_up_1=x&foo=bar'
+        expect(response.headers['X-Up-Location']).to eq('/binding_test/text?foo=bar')
+      end
+
       it 'does not set X-Up-Location and logs an error if the query contains unescaped non-ASCII characters, which some servers allow' do
         allow(Rails.logger).to receive(:error).and_call_original
         get '/binding_test/text', env: { 'QUERY_STRING' => "_up_1=x&foo=\xC3\xBC".b }

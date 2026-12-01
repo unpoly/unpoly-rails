@@ -10,6 +10,7 @@ Each release also bundles Unpoly's frontend files for the asset pipeline. If you
 - Malformed values in `_up_*` params and `X-Up-*` request headers no longer raise an error, e.g. nested values in `_up_validate_names` or `_up_reload_from_time`, or an `_up_events` param that is not a JSON array. They are logged as an error and ignored. Security scanners often send such values.
 - Fix a request failing when its URL contains both an `_up_*` param and unescaped non-ASCII characters. The gem now logs an error.
 - `up.reload_from_time` and `up.reload?` no longer raise an error for a malformed `If-Modified-Since` header. The header is logged as an error and ignored.
+- The [`X-Up-Location`](https://unpoly.com/api/X-Up-Location) header no longer starts with multiple slashes when the request path does.
 
 
 ## 3.15.0.1
